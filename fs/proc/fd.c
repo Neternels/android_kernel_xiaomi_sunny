@@ -101,7 +101,7 @@ static int tid_fd_revalidate(struct dentry *dentry, unsigned int flags)
 			struct file *file;
 
 			rcu_read_lock();
-			file = fcheck_files(files, fd);
+			file = files_lookup_fd_rcu(files, fd);
 			if (file) {
 				unsigned f_mode = file->f_mode;
 
@@ -153,7 +153,7 @@ static int proc_fd_link(struct dentry *dentry, struct path *path)
 		struct file *fd_file;
 
 		spin_lock(&files->file_lock);
-		fd_file = fcheck_files(files, fd);
+		fd_file = files_lookup_fd_locked(files, fd);
 		if (fd_file) {
 			*path = fd_file->f_path;
 			path_get(&fd_file->f_path);
@@ -239,7 +239,7 @@ static int proc_readfd_common(struct file *file, struct dir_context *ctx,
 		char name[PROC_NUMBUF];
 		int len;
 
-		if (!fcheck_files(files, fd))
+		if (!files_lookup_fd_rcu(files, fd))
 			continue;
 		rcu_read_unlock();
 
