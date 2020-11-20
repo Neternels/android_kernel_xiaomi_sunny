@@ -689,6 +689,12 @@ int __close_fd(struct files_struct *files, unsigned fd)
 	return filp_close(file, files);
 }
 
+int close_fd(unsigned fd)
+{
+	return __close_fd(current->files, fd);
+}
+EXPORT_SYMBOL(close_fd);
+
 /**
  * last_fd - return last valid index into fd table
  * @cur_fds: files struct
