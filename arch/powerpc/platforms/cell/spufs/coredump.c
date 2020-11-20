@@ -100,7 +100,7 @@ static struct spu_context *coredump_next_context(int *fd)
 	if (!n)
 		return NULL;
 	*fd = n - 1;
-	file = fcheck(*fd);
+	file = lookup_fd_rcu(*fd);
 	return SPUFS_I(file_inode(file))->i_ctx;
 }
 
