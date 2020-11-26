@@ -22,7 +22,5 @@ static inline struct xdp_sock *xdp_sk(struct sock *sk)
 bool xsk_is_setup_for_bpf_map(struct xdp_sock *xs);
 void xsk_map_try_sock_delete(struct xsk_map *map, struct xdp_sock *xs,
 			     struct xdp_sock **map_entry);
-int xsk_map_inc(struct xsk_map *map);
-void xsk_map_put(struct xsk_map *map);
 
 #endif /* XSK_H_ */
