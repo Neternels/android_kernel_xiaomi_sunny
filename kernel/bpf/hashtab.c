@@ -146,6 +146,7 @@ static void htab_init_buckets(struct bpf_htab *htab)
 			raw_spin_lock_init(&htab->buckets[i].raw_lock);
 		else
 			spin_lock_init(&htab->buckets[i].lock);
+		cond_resched();
 	}
 }
 
