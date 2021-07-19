@@ -2311,7 +2311,7 @@ static __always_inline struct mem_cgroup *get_mem_cgroup_from_current(void)
 
 static inline bool memcg_kmem_bypass(void)
 {
-	if (in_interrupt())
+	if (!in_task())
 		return true;
 
 	/* Allow remote memcg charging from kernel threads. */
