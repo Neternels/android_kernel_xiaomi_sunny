@@ -382,7 +382,7 @@ static int kcm_parse_func_strparser(struct strparser *strp, struct sk_buff *skb)
 	struct kcm_psock *psock = container_of(strp, struct kcm_psock, strp);
 	struct bpf_prog *prog = psock->bpf_prog;
 
-	return BPF_PROG_RUN(prog, skb);
+	return bpf_prog_run(prog, skb);
 }
 
 static int kcm_read_sock_done(struct strparser *strp, int err)
