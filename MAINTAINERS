@@ -3304,6 +3304,7 @@ S:	Maintained
 F:	Documentation/module-signing.txt
 F:	certs/
 F:	scripts/sign-file.c
+F:	scripts/ssl-common.h
 F:	scripts/extract-cert.c
 
 CERTIFIED WIRELESS USB (WUSB) SUBSYSTEM:
