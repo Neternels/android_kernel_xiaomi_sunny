@@ -239,6 +239,37 @@ static inline void memalloc_noreclaim_restore(unsigned int flags)
 	current->flags = (current->flags & ~PF_MEMALLOC) | flags;
 }
 
+#ifdef CONFIG_MEMCG
+/**
+ * set_active_memcg - Starts the remote memcg charging scope.
+ * @memcg: memcg to charge.
+ *
+ * All __GFP_ACCOUNT allocations until the end of the scope are charged to
+ * @memcg. Scopes nest: close one by passing the returned value back.
+ */
+static inline struct mem_cgroup *set_active_memcg(struct mem_cgroup *memcg)
+{
+	struct mem_cgroup *old;
+
+	/*
+	 * Interrupt context allocations are not charged, and must not
+	 * change the scope of the interrupted task.
+	 */
+	if (in_interrupt())
+		return NULL;
+
+	old = current->active_memcg;
+	current->active_memcg = memcg;
+
+	return old;
+}
+#else
+static inline struct mem_cgroup *set_active_memcg(struct mem_cgroup *memcg)
+{
+	return NULL;
+}
+#endif
+
 #ifdef CONFIG_MEMBARRIER
 enum {
 	MEMBARRIER_STATE_PRIVATE_EXPEDITED_READY	= (1U << 0),
