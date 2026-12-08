@@ -353,10 +353,10 @@ static int dev_map_bpf_prog_run(struct bpf_prog *xdp_prog,
 			break;
 		default:
 			bpf_warn_invalid_xdp_action(act);
-			fallthrough;
+			/* fallthrough */
 		case XDP_ABORTED:
 			trace_xdp_exception(tx_dev, xdp_prog, act);
-			fallthrough;
+			/* fallthrough */
 		case XDP_DROP:
 			xdp_return_frame_rx_napi(xdpf);
 			break;
@@ -507,10 +507,10 @@ static u32 dev_map_bpf_prog_run_skb(struct sk_buff *skb, struct bpf_dtab_netdev 
 		break;
 	default:
 		bpf_warn_invalid_xdp_action(act);
-		fallthrough;
+		/* fallthrough */
 	case XDP_ABORTED:
 		trace_xdp_exception(dst->dev, dst->xdp_prog, act);
-		fallthrough;
+		/* fallthrough */
 	case XDP_DROP:
 		kfree_skb(skb);
 		break;
