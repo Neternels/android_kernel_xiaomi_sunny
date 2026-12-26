@@ -30,66 +30,17 @@
 static bool pcc_backlight_enable = false;
 static u32 last_level = ELVSS_OFF_THRESHOLD;
 
-static int ea_panel_send_pcc(u32 bl_lvl)
+static int ea_panel_set_scale(u32 scale)
 {
-	int rc;
-	struct drm_crtc *crtc = NULL;
-	struct drm_msm_pcc pcc_blk = {0};
-	struct drm_property *prop;
-	struct drm_property_blob *blob;
-	struct dsi_display *display = NULL;
-	struct msm_drm_private *priv;
-	u32 ea_coeff;
-	uint64_t val;
+	struct dsi_display *display = get_main_display();
+	struct drm_crtc *crtc = display->drm_conn->state->crtc;
 
- 	display = get_main_display();
-	crtc = display->drm_conn->state->crtc;
 	if (!crtc) {
 		pr_err("ERROR: Cannot find display panel with CRTC\n");
 		return -ENODEV;
 	}
 
-	priv = crtc->dev->dev_private;
-	prop = priv->cp_property[1]; // SDE_CP_CRTC_DSPP_PCC
-
-	if (prop == NULL) {
-		pr_err("FAIL! PCC is not supported!!?!?!\n");
-		return -EINVAL;
-	}
-
-	rc = sde_cp_crtc_get_property(crtc, prop, &val);
-	if (rc) {
-		pr_err("Cannot get CRTC property. Things may go wrong.\n");
-	}
-
-	pr_debug("%s: Backlight = %d\n", __func__, bl_lvl);
-
-	if (bl_lvl < ELVSS_OFF_THRESHOLD) {
-		ea_coeff = bl_lvl * PCC_BACKLIGHT_SCALE + EXPOSURE_ADJUSTMENT_MIN;
-	} else {
-		ea_coeff = EXPOSURE_ADJUSTMENT_MAX;
-	}
-
-	pr_debug("%s: coeff = %d\n", __func__, ea_coeff);
-
-	pcc_blk.r.r = ea_coeff;
-	pcc_blk.g.g = ea_coeff;
-	pcc_blk.b.b = ea_coeff;
-
-	blob = drm_property_create_blob(crtc->dev, sizeof(pcc_blk), &pcc_blk);
-	if (IS_ERR_OR_NULL(blob)) {
-		pr_err("Failed to create blob. Bailing out.\n");
-		return -EINVAL;
-	}
-	pr_debug("DSPP Blob ID %d has length %zu\n",
-			prop->base.id, blob->length);
-
-	rc = sde_cp_crtc_set_property(crtc, prop, blob->base.id);
-	if (rc) {
-		pr_err("DSPP: Cannot set PCC: %d.\n", rc);
-	}
-
-	return rc;
+	return sde_cp_crtc_set_pcc_scale(crtc, scale);
 }
 
 bool ea_panel_is_enabled(void)
@@ -99,28 +50,34 @@ bool ea_panel_is_enabled(void)
 
 void ea_panel_mode_ctrl(struct dsi_panel *panel, bool enable)
 {
+	mutex_lock(&panel->panel_lock);
 	if (pcc_backlight_enable != enable) {
 		pcc_backlight_enable = enable;
 		pr_debug("Recover backlight level = %d\n", last_level);
 		dsi_panel_set_backlight(panel, last_level);
-		if (!enable) {
-			ea_panel_send_pcc(ELVSS_OFF_THRESHOLD);
-		}
-	} else if (last_level == 0 && !pcc_backlight_enable) {
-		ea_panel_send_pcc(ELVSS_OFF_THRESHOLD);
+		if (!enable)
+			ea_panel_set_scale(PCC_SCALE_ONE);
 	}
+	mutex_unlock(&panel->panel_lock);
 }
 
 u32 ea_panel_calc_backlight(u32 bl_lvl)
 {
+	u32 scale = PCC_SCALE_ONE;
+
 	last_level = bl_lvl;
 
-	if (pcc_backlight_enable && bl_lvl != 0 && bl_lvl < ELVSS_OFF_THRESHOLD) {
-		if (ea_panel_send_pcc(bl_lvl))
-			pr_err("ERROR: Failed to send PCC\n");
+	if (!pcc_backlight_enable)
+		return bl_lvl;
 
-		return ELVSS_OFF_THRESHOLD;
-	} else {
+	if (bl_lvl < ELVSS_OFF_THRESHOLD)
+		scale = min_t(u32, bl_lvl * PCC_BACKLIGHT_SCALE +
+				EXPOSURE_ADJUSTMENT_MIN, PCC_SCALE_ONE);
+
+	if (ea_panel_set_scale(scale)) {
+		pr_err("ERROR: Failed to set PCC scale\n");
 		return bl_lvl;
 	}
+
+	return max_t(u32, bl_lvl, ELVSS_OFF_THRESHOLD);
 }

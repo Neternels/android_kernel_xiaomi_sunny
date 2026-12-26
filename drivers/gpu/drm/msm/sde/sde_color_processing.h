@@ -103,6 +103,18 @@ void sde_cp_crtc_apply_properties(struct drm_crtc *crtc);
 int sde_cp_crtc_get_property(struct drm_crtc *crtc,
 				struct drm_property *property, uint64_t *val);
 
+/* 1.0 in the fixed point format of the PCC coefficients */
+#define PCC_SCALE_ONE	(1 << 15)
+
+/**
+ * sde_cp_crtc_set_pcc_scale: Dim the crtc output in the DSPP PCC block.
+ *                            The scale is multiplied into the PCC matrix
+ *                            set by userspace, from the next commit on.
+ * @crtc: Pointer to crtc.
+ * @scale: Scale to apply, PCC_SCALE_ONE for none.
+ */
+int sde_cp_crtc_set_pcc_scale(struct drm_crtc *crtc, u32 scale);
+
 /**
  * sde_cp_crtc_suspend: Suspend the crtc features
  * @crtc: Pointer to crtc.

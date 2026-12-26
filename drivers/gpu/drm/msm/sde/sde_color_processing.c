@@ -395,6 +395,7 @@ void sde_cp_crtc_init(struct drm_crtc *crtc)
 		sde_crtc->hist_blob = NULL;
 
 	mutex_init(&sde_crtc->crtc_cp_lock);
+	sde_crtc->pcc_scale = PCC_SCALE_ONE;
 	INIT_LIST_HEAD(&sde_crtc->active_list);
 	INIT_LIST_HEAD(&sde_crtc->dirty_list);
 	INIT_LIST_HEAD(&sde_crtc->feature_list);
@@ -634,10 +635,60 @@ static void _sde_cp_crtc_enable_hist_irq(struct sde_crtc *sde_crtc)
 	spin_unlock_irqrestore(&node->state_lock, flags);
 }
 
+/* PCC coefficients are 18-bit signed values */
+#define PCC_COEFF_MASK	0x3ffff
+
+static u32 sde_cp_scale_pcc_coeff(u32 coeff, u32 scale)
+{
+	s64 val = sign_extend32(coeff, __fls(PCC_COEFF_MASK));
+
+	return div_s64(val * scale, PCC_SCALE_ONE) & PCC_COEFF_MASK;
+}
+
+static void sde_cp_scale_pcc(struct sde_hw_cp_cfg *hw_cfg,
+			     struct drm_msm_pcc *pcc, u32 scale)
+{
+	struct drm_msm_pcc_coeff *rgb[] = { &pcc->r, &pcc->g, &pcc->b };
+	u32 *second_order[] = {
+		&pcc->r_rr, &pcc->r_gg, &pcc->r_bb,
+		&pcc->g_rr, &pcc->g_gg, &pcc->g_bb,
+		&pcc->b_rr, &pcc->b_gg, &pcc->b_bb,
+	};
+	int i;
+
+	if (hw_cfg->payload) {
+		*pcc = *(struct drm_msm_pcc *)hw_cfg->payload;
+	} else {
+		memset(pcc, 0, sizeof(*pcc));
+		pcc->r.r = PCC_SCALE_ONE;
+		pcc->g.g = PCC_SCALE_ONE;
+		pcc->b.b = PCC_SCALE_ONE;
+	}
+
+	for (i = 0; i < ARRAY_SIZE(rgb); i++) {
+		rgb[i]->c = sde_cp_scale_pcc_coeff(rgb[i]->c, scale);
+		rgb[i]->r = sde_cp_scale_pcc_coeff(rgb[i]->r, scale);
+		rgb[i]->g = sde_cp_scale_pcc_coeff(rgb[i]->g, scale);
+		rgb[i]->b = sde_cp_scale_pcc_coeff(rgb[i]->b, scale);
+		rgb[i]->rg = sde_cp_scale_pcc_coeff(rgb[i]->rg, scale);
+		rgb[i]->gb = sde_cp_scale_pcc_coeff(rgb[i]->gb, scale);
+		rgb[i]->rb = sde_cp_scale_pcc_coeff(rgb[i]->rb, scale);
+		rgb[i]->rgb = sde_cp_scale_pcc_coeff(rgb[i]->rgb, scale);
+	}
+
+	for (i = 0; i < ARRAY_SIZE(second_order); i++)
+		*second_order[i] = sde_cp_scale_pcc_coeff(*second_order[i],
+							  scale);
+
+	hw_cfg->payload = pcc;
+	hw_cfg->len = sizeof(*pcc);
+}
+
 static void sde_cp_crtc_setfeature(struct sde_cp_node *prop_node,
 				   struct sde_crtc *sde_crtc)
 {
 	struct sde_hw_cp_cfg hw_cfg;
+	struct drm_msm_pcc scaled_pcc;
 	struct sde_hw_mixer *hw_lm;
 	struct sde_hw_dspp *hw_dspp;
 	u32 num_mixers = sde_crtc->num_mixers;
@@ -647,6 +698,11 @@ static void sde_cp_crtc_setfeature(struct sde_cp_node *prop_node,
 	struct sde_ad_hw_cfg ad_cfg;
 
 	sde_cp_get_hw_payload(prop_node, &hw_cfg, &feature_enabled);
+	if (prop_node->feature == SDE_CP_CRTC_DSPP_PCC &&
+			sde_crtc->pcc_scale != PCC_SCALE_ONE) {
+		sde_cp_scale_pcc(&hw_cfg, &scaled_pcc, sde_crtc->pcc_scale);
+		feature_enabled = true;
+	}
 	hw_cfg.num_of_mixers = sde_crtc->num_mixers;
 	hw_cfg.last_feature = 0;
 
@@ -1131,6 +1187,34 @@ int sde_cp_crtc_set_property(struct drm_crtc *crtc,
 		list_del_init(&prop_node->active_list);
 		/* Mark the feature as dirty */
 		sde_cp_update_list(prop_node, sde_crtc, true);
+	}
+exit:
+	mutex_unlock(&sde_crtc->crtc_cp_lock);
+	return ret;
+}
+
+int sde_cp_crtc_set_pcc_scale(struct drm_crtc *crtc, u32 scale)
+{
+	struct sde_crtc *sde_crtc = to_sde_crtc(crtc);
+	struct sde_cp_node *prop_node;
+	int ret = -ENOENT;
+
+	mutex_lock(&sde_crtc->crtc_cp_lock);
+	if (sde_crtc->pcc_scale == scale) {
+		ret = 0;
+		goto exit;
+	}
+
+	list_for_each_entry(prop_node, &sde_crtc->feature_list, feature_list) {
+		if (prop_node->feature != SDE_CP_CRTC_DSPP_PCC)
+			continue;
+
+		sde_crtc->pcc_scale = scale;
+		list_del_init(&prop_node->active_list);
+		list_del_init(&prop_node->dirty_list);
+		sde_cp_update_list(prop_node, sde_crtc, true);
+		ret = 0;
+		break;
 	}
 exit:
 	mutex_unlock(&sde_crtc->crtc_cp_lock);
