@@ -42,6 +42,8 @@
 		qcom,mdss-dsi-bl-min-level = <1>;
 		qcom,mdss-dsi-bl-max-level = <2047>;
 		qcom,mdss-dsi-bl-inverted-dbv;
+		qcom,mdss-dsi-bl-default-level = <307>;
+		qcom,mdss-dsi-bl-hbm-threshold = <2047>;
 		qcom,mdss-brightness-max-level = <2047>;
 		qcom,mdss-dsi-reset-sequence = <0 1>, <1 5>;
 		qcom,mdss-pan-physical-width-dimension = <67>;
