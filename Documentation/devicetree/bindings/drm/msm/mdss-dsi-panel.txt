@@ -193,7 +193,9 @@ Optional properties:
 					255 = default value.
 - qcom,mdss-brightness-max-level:	Specifies the max brightness level supported.
 					255 = default value.
-- qcom,mdss-dsi-bl-default-level:	Specifies the default brightness level supported.
+- qcom,mdss-dsi-bl-default-level:	Specifies the default brightness level supported.- qcom,mdss-dsi-bl-hbm-threshold:	Specifies the highest backlight level outside high brightness mode. Levels above it
+					turn on high brightness mode with the hbm2-on command.
+
 					"brightness_max_level" = default value.
 - qcom,bl-update-flag:			A string that specifies controls for backlight update of the panel.
 					"delay_until_first_frame" = Delay backlight update of the panel

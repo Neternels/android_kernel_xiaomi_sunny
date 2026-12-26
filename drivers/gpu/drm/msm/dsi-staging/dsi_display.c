@@ -222,7 +222,7 @@ int dsi_display_set_backlight(struct drm_connector *connector,
 	bl_temp = (u32)bl_temp * bl_scale_ad / MAX_AD_BL_SCALE_LEVEL;
 
 	if (strnstr(saved_command_line, "androidboot.mode=charger", strlen(saved_command_line)) != NULL) {
-		if (bl_temp == 2047)
+		if (bl_temp >= 2047)
 			bl_temp = 513;
 		pr_debug("poweroff charging mode\n");
 	}

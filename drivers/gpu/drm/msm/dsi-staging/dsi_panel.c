@@ -632,6 +632,8 @@ static int dsi_panel_update_backlight(struct dsi_panel *panel,
 {
 	int rc = 0;
 	struct mipi_dsi_device *dsi;
+	struct dsi_backlight_config *bl;
+	bool hbm;
 
 	if (!panel || (bl_lvl > 0xffff)) {
 		pr_err("invalid params\n");
@@ -639,6 +641,26 @@ static int dsi_panel_update_backlight(struct dsi_panel *panel,
 	}
 
 	dsi = &panel->mipi_device;
+	bl = &panel->bl_config;
+
+	if (bl->bl_hbm_threshold) {
+		hbm = bl_lvl > bl->bl_hbm_threshold;
+
+		/* HBM forced through sysfs stays on at every level */
+		if (!panel->hbm_mode && hbm != bl->hbm_active) {
+			rc = dsi_panel_tx_cmd_set(panel, hbm ?
+					DSI_CMD_SET_HBM2_ON :
+					DSI_CMD_SET_DISP_HBM_OFF);
+			if (rc) {
+				pr_err("[%s] failed to turn HBM %s, rc=%d\n",
+				       panel->name, hbm ? "on" : "off", rc);
+				return rc;
+			}
+			bl->hbm_active = hbm;
+		}
+
+		bl_lvl = min(bl_lvl, bl->bl_hbm_threshold);
+	}
 
 	if (panel->bl_config.bl_inverted_dbv)
 		bl_lvl = (((bl_lvl & 0xff) << 8) | (bl_lvl >> 8));
@@ -2520,6 +2542,10 @@ static int dsi_panel_parse_bl_config(struct dsi_panel *panel)
 
 	panel->bl_config.bl_inverted_dbv = utils->read_bool(utils->data,
 			"qcom,mdss-dsi-bl-inverted-dbv");
+
+	rc = utils->read_u32(utils->data, "qcom,mdss-dsi-bl-hbm-threshold",
+		&val);
+	panel->bl_config.bl_hbm_threshold = rc ? 0 : val;
 
 	rc = utils->read_u32(utils->data,
 			"qcom,mdss-dsi-bl-default-level", &val);
@@ -4913,6 +4939,8 @@ int dsi_panel_enable(struct dsi_panel *panel)
 		       panel->name, rc);
 	else
 		panel->panel_initialized = true;
+	/* The panel on commands leave HBM off */
+	panel->bl_config.hbm_active = false;
 	mutex_unlock(&panel->panel_lock);
 
 	lcd_esd_enable(1);
@@ -5375,6 +5403,8 @@ int dsi_panel_apply_hbm_mode(struct dsi_panel *panel)
 
 	mutex_lock(&panel->panel_lock);
 	rc = dsi_panel_tx_cmd_set(panel, type);
+	if (!rc)
+		panel->bl_config.hbm_active = type == DSI_CMD_SET_HBM2_ON;
 	mutex_unlock(&panel->panel_lock);
 
 	return rc;

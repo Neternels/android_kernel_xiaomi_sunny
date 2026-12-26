@@ -120,6 +120,9 @@ struct dsi_backlight_config {
 	u32 bl_scale;
 	u32 bl_scale_ad;
 	bool bl_inverted_dbv;
+	/* Highest DBV outside HBM, levels above it select HBM. 0 if unused */
+	u32 bl_hbm_threshold;
+	bool hbm_active;
 
 	int en_gpio;
 	/* PWM params */
