@@ -38,6 +38,8 @@
 #define QPNP_VIB_MAX_PLAY_MS		15000
 #define QPNP_VIB_OVERDRIVE_PLAY_MS	30
 
+#define QPNP_VIB_MAX_INTENSITY		100
+
 struct vib_pwm_chip {
 	struct device		*dev;
 	struct led_classdev	cdev;
@@ -52,6 +54,7 @@ struct vib_pwm_chip {
 	int			state;
 	int			effect_idx;
 	u64			vib_play_ms;
+	u32			intensity;
 	bool			vib_enabled;
 	bool			disable_overdrive;
 
@@ -101,6 +104,8 @@ static int qpnp_vibrator_play_on(struct vib_pwm_chip *chip)
 		pstate.period = 50000;
 		pstate.duty_cycle = 42500;
 	}
+	pstate.duty_cycle = mult_frac(pstate.duty_cycle, chip->intensity,
+				      QPNP_VIB_MAX_INTENSITY);
 
 	pr_debug("vib---pstate.period=%d\n", pstate.period);
 	pr_debug("vib---pstate.duty_cycle=%d\n", pstate.duty_cycle);
@@ -325,11 +330,45 @@ static ssize_t qpnp_vib_store_activate(struct device *dev,
 	return count;
 }
 
+static ssize_t qpnp_vib_show_intensity(struct device *dev,
+		struct device_attribute *attr, char *buf)
+{
+	struct led_classdev *cdev = dev_get_drvdata(dev);
+	struct vib_pwm_chip *chip = container_of(cdev, struct vib_pwm_chip,
+						cdev);
+
+	return snprintf(buf, PAGE_SIZE, "%u\n", chip->intensity);
+}
+
+static ssize_t qpnp_vib_store_intensity(struct device *dev,
+		struct device_attribute *attr, const char *buf, size_t count)
+{
+	struct led_classdev *cdev = dev_get_drvdata(dev);
+	struct vib_pwm_chip *chip = container_of(cdev, struct vib_pwm_chip,
+						cdev);
+	u32 val;
+	int ret;
+
+	ret = kstrtouint(buf, 0, &val);
+	if (ret < 0)
+		return ret;
+
+	if (val > QPNP_VIB_MAX_INTENSITY)
+		return -EINVAL;
+
+	mutex_lock(&chip->lock);
+	chip->intensity = val;
+	mutex_unlock(&chip->lock);
+
+	return count;
+}
+
 static struct device_attribute qpnp_vib_attrs[] = {
 	__ATTR(state, 0664, qpnp_vib_show_state, qpnp_vib_store_state),
 	__ATTR(duration, 0664, qpnp_vib_show_duration, qpnp_vib_store_duration),
 	__ATTR(effect, 0664, qpnp_vib_show_effect, qpnp_vib_store_effect),
 	__ATTR(activate, 0664, qpnp_vib_show_activate, qpnp_vib_store_activate),
+	__ATTR(intensity, 0664, qpnp_vib_show_intensity, qpnp_vib_store_intensity),
 };
 
 /* Dummy functions for brightness */
@@ -421,6 +460,7 @@ static int qpnp_vibrator_pwm_probe(struct platform_device *pdev)
 
 	chip->base = (uint16_t)base;
 	chip->vib_play_ms = QPNP_VIB_PLAY_MS;
+	chip->intensity = QPNP_VIB_MAX_INTENSITY;
 	mutex_init(&chip->lock);
 	INIT_WORK(&chip->vib_work, qpnp_vib_work);
 	//INIT_WORK(&chip->overdrive_work, qpnp_vib_overdrive_work);
