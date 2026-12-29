@@ -169,7 +169,8 @@ static void qpnp_vib_work(struct work_struct *work)
 		if (!chip->vib_enabled) {
 			ret = qpnp_vibrator_play_on(chip);
 		}
-		if (ret == 0) {
+		/* The timer already runs when only the intensity changed */
+		if (ret == 0 && !hrtimer_active(&chip->stop_timer)) {
 			if (chip->effect_idx == 1) {
 				en_time = 30;
 			} else if (chip->effect_idx == 2) {
@@ -359,6 +360,9 @@ static ssize_t qpnp_vib_store_intensity(struct device *dev,
 
 	mutex_lock(&chip->lock);
 	chip->intensity = val;
+	/* The short effects are a single pulse, too short to change */
+	if (chip->state && !chip->effect_idx)
+		schedule_work(&chip->vib_work);
 	mutex_unlock(&chip->lock);
 
 	return count;
