@@ -38,7 +38,8 @@
 #define QPNP_VIB_MAX_PLAY_MS		15000
 #define QPNP_VIB_OVERDRIVE_PLAY_MS	30
 
-#define QPNP_VIB_MAX_INTENSITY		100
+#define QPNP_VIB_MAX_INTENSITY		10
+#define QPNP_VIB_MIN_INTENSITY		65
 
 struct vib_pwm_chip {
 	struct device		*dev;
@@ -104,8 +105,8 @@ static int qpnp_vibrator_play_on(struct vib_pwm_chip *chip)
 		pstate.period = 50000;
 		pstate.duty_cycle = 42500;
 	}
-	pstate.duty_cycle = mult_frac(pstate.duty_cycle, chip->intensity,
-				      QPNP_VIB_MAX_INTENSITY);
+	pstate.duty_cycle = mult_frac(pstate.duty_cycle, QPNP_VIB_MIN_INTENSITY +
+				      (chip->intensity - 1) * (100 - QPNP_VIB_MIN_INTENSITY) / 9, 100);
 
 	pr_debug("vib---pstate.period=%d\n", pstate.period);
 	pr_debug("vib---pstate.duty_cycle=%d\n", pstate.duty_cycle);
@@ -353,7 +354,7 @@ static ssize_t qpnp_vib_store_intensity(struct device *dev,
 	if (ret < 0)
 		return ret;
 
-	if (val > QPNP_VIB_MAX_INTENSITY)
+	if (val < 1 || val > QPNP_VIB_MAX_INTENSITY)
 		return -EINVAL;
 
 	mutex_lock(&chip->lock);
